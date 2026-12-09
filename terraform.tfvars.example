@@ -1,0 +1,29 @@
+# Example values — contains NO secrets.
+# Copy to terraform.tfvars (ignored by Git) and adjust for your account:
+#
+#   cp terraform.tfvars.example terraform.tfvars
+
+aws_region = "us-east-2"
+
+# Find yours with `aws sts get-caller-identity`:
+#   allowed_account_ids = ["000000000000"]
+allowed_account_ids = []
+
+# Must match the stack that created the VPC and the K3s security group.
+project_name = "tech-challenge-soat"
+environment  = "production"
+
+# Two private subnets, one per AZ, inside the VPC CIDR and not overlapping
+# its other subnets.
+private_subnet_cidrs = ["10.0.11.0/24", "10.0.12.0/24"]
+
+db_engine_version        = "16"
+db_instance_class        = "db.t4g.micro"
+db_allocated_storage     = 20
+db_name                  = "tech_challenge"
+db_username              = "postgres"
+db_backup_retention_days = 1
+
+# Set to false, apply and only then destroy.
+db_deletion_protection = true
+# db_apply_immediately = true
