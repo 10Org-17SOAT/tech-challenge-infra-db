@@ -47,6 +47,14 @@ resources=(
 work=$(mktemp -d)
 echo "Working directory (backups): $work"
 
+# `-state`/`-state-out` are honored only with the local backend, and the
+# current directory may hold an initialized S3 backend (this repository, for
+# one). Every command on the pulled files runs from $work, which has no
+# configuration and therefore uses the local backend.
+local_tf() {
+  terraform -chdir="$work" "$@"
+}
+
 init() {
   terraform -chdir="$1" init -input=false -reconfigure \
     -backend-config="bucket=$bucket" \
@@ -66,7 +74,7 @@ fi
 terraform -chdir="$app_dir" state pull > "$work/app.tfstate"
 cp "$work/app.tfstate" "$work/app.backup.tfstate"
 
-app_list=$(terraform state list -state="$work/app.tfstate")
+app_list=$(local_tf state list -state=app.tfstate)
 if ! grep -qx 'aws_db_instance.main' <<< "$app_list"; then
   echo "aws_db_instance.main is not in the application state: already migrated?" >&2
   exit 1
@@ -83,21 +91,21 @@ done
 
 # Moving the resource address moves all of its instances ([0], [1], ...).
 for address in "${resources[@]}"; do
-  terraform state mv -lock=false \
-    -state="$work/app.tfstate" -state-out="$work/database.tfstate" \
+  local_tf state mv -lock=false \
+    -state=app.tfstate -state-out=database.tfstate \
     "$address" "$address"
 done
 
 if grep -qx 'local_file.db_env' <<< "$app_list"; then
-  terraform state rm -lock=false -state="$work/app.tfstate" local_file.db_env
+  local_tf state rm -lock=false -state=app.tfstate local_file.db_env
 fi
 
 echo
 echo "Database state will contain:"
-terraform state list -state="$work/database.tfstate" | sed 's/^/  /'
+local_tf state list -state=database.tfstate | sed 's/^/  /'
 echo
 echo "Application state will keep:"
-terraform state list -state="$work/app.tfstate" | sed 's/^/  /'
+local_tf state list -state=app.tfstate | sed 's/^/  /'
 echo
 
 read -r -p "Push both states? Type 'yes' to continue: " answer

@@ -1,6 +1,6 @@
 terraform {
-  # 1.9.0 is the floor: variable validations reference other variables.
-  required_version = ">= 1.9.0"
+  # 1.10.0 is the floor: the S3 backend uses native lockfiles.
+  required_version = ">= 1.10.0"
 
   required_providers {
     aws = {
