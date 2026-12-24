@@ -1,0 +1,71 @@
+name: CI - Quality Gate
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+  push:
+    branches:
+      - develop
+      - main
+
+  workflow_dispatch:
+
+# Cancel older runs when a newer commit is pushed to the same pull request.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    name: Terraform checks
+    # A draft PR only pays for a pipeline once it is ready for review.
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      # Same version as the application repository pipelines.
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.16.4"
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+
+      # No backend and no credentials: validate only needs the providers. A
+      # plan on pull requests is deliberately absent; plans run against the
+      # real state, from main only.
+      - name: terraform validate
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+      # The guard must keep refusing deletes and replaces: a replace of
+      # aws_db_instance.main loses the data.
+      - name: Plan guard
+        run: |
+          guard=.github/scripts/terraform-plan-guard.sh
+          data=.github/scripts/testdata
+          "$guard" "$data/plan-safe.json"
+          "$guard" "$data/plan-empty.json"
+          for plan in plan-replace plan-delete; do
+            if "$guard" "$data/$plan.json"; then
+              echo "::error::The guard accepted $plan.json."
+              exit 1
+            fi
+          done
